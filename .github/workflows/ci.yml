@@ -55,6 +55,10 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version" 2>/dev/null) || VERSION="1.0.0"
           echo "Detected version: $VERSION"
+          if [[ ! "$VERSION" =~ ^[0-9][0-9A-Za-z.+-]*$ ]]; then
+            echo "::error::Unexpected version value, refusing to use it"
+            exit 1
+          fi
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
           MAJOR=$(echo $VERSION | cut -d. -f1)
@@ -67,11 +71,15 @@ jobs:
 
       - name: Generate image tags
         id: tags
+        env:
+          FRAMEWORK_VERSION: ${{ steps.version.outputs.version }}
+          FRAMEWORK_MAJOR: ${{ steps.version.outputs.major }}
+          FRAMEWORK_MINOR: ${{ steps.version.outputs.minor }}
         run: |
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
-          VERSION="${{ steps.version.outputs.version }}"
-          MAJOR="${{ steps.version.outputs.major }}"
-          MINOR="${{ steps.version.outputs.minor }}"
+          VERSION="${FRAMEWORK_VERSION}"
+          MAJOR="${FRAMEWORK_MAJOR}"
+          MINOR="${FRAMEWORK_MINOR}"
 
           TAGS=""
 
@@ -134,9 +142,12 @@ jobs:
           fi
 
       - name: Create release summary
+        env:
+          FRAMEWORK_VERSION: ${{ steps.version.outputs.version }}
+          IMAGE_TAGS: ${{ steps.tags.outputs.tags }}
         run: |
           echo "## AI Chat Template Build Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **App Version**: ${{ steps.version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **App Version**: ${FRAMEWORK_VERSION}" >> $GITHUB_STEP_SUMMARY
           echo "- **Base Image**: \`ghcr.io/quantcdn-templates/app-node:22\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Tags**: \`${{ steps.tags.outputs.tags }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Tags**: \`${IMAGE_TAGS}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
